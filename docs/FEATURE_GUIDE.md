@@ -44,7 +44,7 @@ Simulador requiere saldo, mínimo fijo y tasa mensual nominal de cada deuda revo
 
 ## Notificaciones y eliminación
 
-Preferencias permite activar notificaciones en este navegador. Necesitan permiso del sistema y cartera abierta/desbloqueada. Los mensajes no muestran importes ni nombres. Inicio conserva los avisos aunque el navegador no permita notificaciones.
+En **Preferencias → Avisos** puedes activar notificaciones en este navegador. Necesitan permiso del sistema y cartera abierta/desbloqueada. Los mensajes no muestran importes ni nombres. Inicio conserva los avisos aunque el navegador no permita notificaciones.
 
 Eliminar tarjeta e historial necesita confirmación y retira todos sus registros activos de cálculos; las versiones cifradas anuladas se conservan para sincronización. Para conservar consulta, usa Archivar tarjeta liquidada. Un préstamo solo se elimina si nunca tuvo abonos registrados, aunque estén anulados.
 
@@ -52,11 +52,31 @@ Eliminar tarjeta e historial necesita confirmación y retira todos sus registros
 
 Se añadieron cuatro secciones: Categorías, Recurrencias, Cuentas y Metas. [Instrucciones de uso y Android](PLANNING_AND_ANDROID.md). Cuentas lleva movimientos reales; Metas reserva dinero existente; Recurrencias propone cargos para confirmar. Los límites de categorías avisan y no duplican el presupuesto.
 
+## Pagos desde una cuenta
+
+En **Cuentas → Registrar pago**, elige una tarjeta o un préstamo. También puedes abrir el formulario con **Pagar desde aquí** en la cuenta, o desde un pago pendiente en Inicio, Calendario, Tarjetas o Préstamos.
+
+La app propone el pendiente del corte confirmado o estimado, la cuota bancaria estimada o el abono del préstamo personal. Selecciona el pago programado si ya existía. Revisa la cuenta, la fecha y el importe real antes de guardar. Confirma una cuota bancaria solo cuando el banco la considere liquidada.
+
+El cargo y el pago se guardan juntos. Al anular o restaurar un pago vinculado cambian ambos saldos. El registro refleja un pago ya realizado por ti.
+
+Actualiza todos tus dispositivos antes de sincronizar los pagos de préstamo vinculados a una cuenta. Las carteras y los respaldos previos siguen siendo válidos en esta versión.
+
 ## Navegación
 
-El menú y la barra superior permanecen visibles al desplazarte. La lista de opciones tiene su propio desplazamiento cuando no cabe en pantalla. En escritorio y tablet, el botón junto al logo permite «Reducir menú» a una columna de iconos y «Expandir menú» para mostrar los nombres; la elección se conserva en este navegador. En teléfono, las opciones se recorren horizontalmente.
+**Inicio** reúne nómina por confirmar, cuotas vencidas, cortes por revisar y avisos. Prioriza la nómina por confirmar, las cuotas vencidas y la revisión de cortes. **Registrar movimiento**, en el encabezado, abre los formularios de tarjetas, cuentas y pagos, la captura por texto o voz y la importación bancaria.
+
+**Movimientos** tiene vistas de tarjetas y cuentas. En **Cuentas** quedan los saldos, la conciliación y el acceso directo para registrar pagos. Los enlaces antiguos al detalle de un movimiento de cuenta siguen funcionando.
+
+**Presupuesto**, **Calendario** e **Ingresos** están conectados. Ingresos concentra la nómina, la reserva, el aguinaldo, el fondo de ahorro laboral y las tandas. Calendario y Presupuesto muestran los importes previstos y enlazan al lugar donde se registran. En **Preferencias**, usa **Datos y acceso** para Drive, respaldos o contraseña, **Avisos** para notificaciones y **Migración** para la aplicación anterior.
+
+En **Categorías**, elige entre Resumen, Clasificar y Reglas y límites. **Recurrencias** abre primero las propuestas que ya puedes confirmar. Puedes consultar todas las propuestas y preparar otras en Reglas y preparación. Las listas paginadas del Calendario llegan hasta el último compromiso.
+
+El encabezado y el menú permanecen visibles al desplazarte. En escritorio, puedes reducir el menú a iconos. En teléfono, la barra inferior tiene accesos a Inicio, Cuentas, Presupuesto y Tarjetas, y **Más** abre el menú agrupado.
 
 Cuando aparezca «Actualizar aplicación», púlsalo para activar la versión descargada. La cartera se bloqueará y podrás volver a abrirla con tu contraseña. El aviso de actualización permanece visible encima del contenido.
+
+Al recuperar una cartera de Drive en un navegador nuevo, verás cuántos bloques se guardaron. Si la recuperación se interrumpe, autoriza Drive y vuelve a seleccionar esa cartera para continuar desde los bloques guardados.
 
 ## Apariencia
 

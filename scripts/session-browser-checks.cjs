@@ -88,6 +88,46 @@ function syntheticXlsx() {
       const unavailable=new h.sync.DriveTransport(()=>null);let expired=false;try{await unavailable.list(after.header.vaultId)}catch(e){expired=e instanceof h.sync.GoogleAuthorizationError}if(!expired)throw Error('Expired authorization must require user gesture');
       h.session.lock();let locked=false;try{h.session.portfolio}catch{locked=true}if(!locked)throw Error('Lock must clear financial state');
     });
+    await pages[1].evaluate(async () => {
+      const h=globalThis.h, created=await h.crypt.createVault(h.password);
+      const sourceStore=new h.storage.IndexedVaultStore('synthetic-recovery-source');
+      const targetStore=new h.storage.IndexedVaultStore('synthetic-recovery-target');
+      await sourceStore.initialize(created.header);
+      await targetStore.initialize(created.header,false,true);
+      const source=new h.app.VaultSession(sourceStore,created.header,created.cipher);
+      const target=new h.app.VaultSession(targetStore,created.header,await h.crypt.unlockVault(created.header,h.password));
+      await source.refresh();
+      for(let i=0;i<8;i++) await source.commit([{entityType:'reminderState',entityId:crypto.randomUUID(),
+        payload:{reminderKey:'synthetic-restore-'+i,postponedUntil:null},voided:false}],h.today);
+      const { blocks }=await source.backup(), completed=[], progress=[];
+      let fail=true, inFlight=0, peak=0;
+      const remote={
+        async list(){return {nextCursor:null,files:blocks.map((b,i)=>({blockId:b.blockId,remoteId:String(i),vaultId:b.vaultId}))}},
+        async download(id){
+          inFlight++;peak=Math.max(peak,inFlight);
+          try {
+            await new Promise(resolve=>setTimeout(resolve,0));
+            if(fail && Number(id)===6)throw Error('Synthetic outage');
+            completed.push(id);return blocks[Number(id)];
+          } finally {inFlight--}
+        },
+        async upload(){throw Error('Recovering an existing portfolio must not create a financial block')}
+      };
+      let interrupted=false;
+      try{await h.app.synchronize(target,remote,p=>progress.push(p))}catch(e){if(e.message!=='Synthetic outage')throw e;interrupted=true}
+      const partial=await targetStore.load(created.header.vaultId);
+      if(!interrupted||partial.blocks.length!==6||!partial.metadata.restoring||peak!==6)throw Error('Incomplete recovery did not keep only its authenticated batches');
+      await targetStore.initialize(created.header,true);
+      if(!(await targetStore.list())[0].restoring)throw Error('Updating access must preserve recovery state');
+      fail=false;
+      const result=await h.app.synchronize(target,remote,p=>progress.push(p));
+      await targetStore.initialize(created.header,true,false);
+      const done=await targetStore.load(created.header.vaultId);
+      if(result.downloaded!==2||done.metadata.restoring||done.blocks.length!==8||target.portfolio.reminderStates.length!==8)throw Error('Resuming recovery lost or downloaded duplicate blocks');
+      if(progress.map(p=>p.received+'/'+p.total).join()!=='0/8,6/8,0/2,2/2')throw Error('Recovery progress must report saved blocks');
+      if(completed.filter(id=>Number(id)<6).length!==6)throw Error('Resume downloaded a saved block again');
+      source.lock();target.lock();await sourceStore.close();await targetStore.close();
+    });
     const wire=JSON.stringify(requests);for(const privateText of ['Synthetic Private Card','Offline device','CAS winner','synthetic-session-password'])assert(!wire.includes(privateText));
     assert(requests.every(r=>['GET','POST','OPTIONS'].includes(r.method)),'Immutable uploads only');
     for(const c of contexts)await c.close();

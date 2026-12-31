@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { VaultSession } from "@paymentplan/application";
 import {
+  accountFree,
   addDays,
   addMonths,
   bankLoanSchedule,
@@ -32,6 +33,8 @@ import {
   shortDate,
 } from "./ui.tsx";
 import type { FinancialModal } from "./financial-forms.tsx";
+import { HomeReminders } from "./workspace-tools.tsx";
+import { accountsHistory } from "./navigation.tsx";
 import { exportHistory, HistoryPagination, historyPageSize, linkedHistoryId, MovementActions, MovementType, signedMoney } from "./movement-history.tsx";
 type Modal = (modal: FinancialModal) => void;
 type Act = (prepare: () => Change[] | Promise<Change[]>) => void;
@@ -39,11 +42,16 @@ export function Dashboard({
   view,
   modal,
   p,
+  busy,
+  dismissReminder,
 }: {
   view: FinanceView;
   modal: Modal;
   p: Portfolio;
+  busy: boolean;
+  dismissReminder: (key: string, defer: boolean) => void;
 }) {
+  const [showActions, setShowActions] = useState(false);
   const paymentPeriods = paydaysThrough(view.today, addMonths(view.today, 3, 1))
     .slice(0, 4)
     .map((payday) => {
@@ -90,7 +98,7 @@ export function Dashboard({
         <h2>Qué hacer ahora</h2>
         {home.actions.length ? (
           <ul>
-            {home.actions.map((a) =>
+            {(showActions ? home.actions : home.actions.slice(0, 4)).map((a) =>
               a.kind === "payroll" ? (
                 <li key={"p" + a.payday}>
                   <span>
@@ -155,10 +163,13 @@ export function Dashboard({
           </ul>
         ) : (
           <p className="muted">
-            Todo al día. No tienes ingresos, cuotas ni cortes pendientes de
-            registrar.
+            No hay nóminas, cuotas vencidas ni cortes por revisar.
           </p>
         )}
+        {home.actions.length > 4 && <button className="text-button" aria-expanded={showActions} onClick={() => setShowActions(value => !value)}>
+          {showActions ? "Mostrar menos tareas" : `Ver las ${home.actions.length} tareas`}
+        </button>}
+        <HomeReminders p={p} view={view} actions={home.actions} busy={busy} openPayment={modal} dismiss={dismissReminder} />
       </section>
       <div className="metrics home-metrics">
         <a className="metric-link" href="#/cuentas">
@@ -415,6 +426,11 @@ export function Dashboard({
                                   {money(payment.pendingCents)}
                                 </td>
                                 <td>
+                                  {payment.current && payment.pendingCents > 0 && live(p.cashAccounts).some(a => accountFree(p, a.id)) && (
+                                    <button className="text-button" onClick={() => modal({ type: "debtPayment", kind: "card", targetId: payment.cardId })}>
+                                      Registrar pago
+                                    </button>
+                                  )}
                                   {payment.current &&
                                     payment.estimated &&
                                     payment.cutDate <= view.today && (
@@ -908,6 +924,11 @@ export function CardsView({
                     </section>
                     <section className="card-menu-group">
                       <h3>Movimientos y planes</h3>
+                      {live(p.cashAccounts).some(a => accountFree(p, a.id)) && (
+                        <button onClick={() => modal({ type: "debtPayment", kind: "card", targetId: c.id })}>
+                          Registrar pago desde cuenta
+                        </button>
+                      )}
                       <button
                         onClick={() =>
                           modal({ type: "movement", cardId: c.id })
@@ -1334,7 +1355,7 @@ export function MovementsView({
       {selected && <Dialog title={selected.value.description || labels[selected.value.kind]} close={() => setDetail("")}>
         <p>{shortDate(selected.value.date)} · {p.cards.find(c => c.id === selected.value.cardId)?.value.name} · {statusOf(selected)}</p>
         <p><MovementType kind={selected.value.kind} /> {signedMoney((selected.value.kind === "payment" ? -1 : 1) * selected.value.amountCents)}</p>
-        {linkedEntry && <a className="secondary" href={`#/cuentas?registro=${linkedEntry.id}`}>Ver pago en cuenta</a>}
+        {linkedEntry && <a className="secondary" href={`${accountsHistory}&registro=${linkedEntry.id}`}>Ver pago en cuenta</a>}
       </Dialog>}
     </section>
   );
@@ -1349,6 +1370,9 @@ export function CalendarView({
   p: Portfolio;
 }) {
   const [scope, setScope] = useState<"payroll" | "total">("payroll");
+  const [projectionPage, setProjectionPage] = useState(1);
+  const [cardsPage, setCardsPage] = useState(1);
+  const [loansPage, setLoansPage] = useState(1);
   const payrollP = payrollProjection(p, view),
     totalP = totalProjection(p, view),
     projection = scope === "total" ? totalP : payrollP,
@@ -1368,6 +1392,11 @@ export function CalendarView({
       (a, b) =>
         a.payday.localeCompare(b.payday) || a.dueDate.localeCompare(b.dueDate),
     );
+  const pageFor = (page: number, count: number) => Math.min(page, Math.max(1, Math.ceil(count / historyPageSize)));
+  const eventPage = pageFor(projectionPage, projection?.events.length ?? 0);
+  const cutPage = pageFor(cardsPage, rows.length);
+  const obligationPage = pageFor(loansPage, view.obligations.length);
+  const pageRows = <T,>(items: readonly T[], page: number) => items.slice((page - 1) * historyPageSize, page * historyPageSize);
   return (
     <>
     <section className="panel payroll-projection">
@@ -1377,9 +1406,9 @@ export function CalendarView({
           <p className="caption">
             {projection
               ? scope === "total"
-                ? "Suma las cuentas marcadas como de uso libre (sin vales), descontando lo apartado para metas. Resta tarjetas según su cuenta de pago y cuotas con cargo a esas cuentas. No incluye gastos esenciales ni reserva."
-                : `Cuenta ${projection.accountName}, próximos 90 días. Suma los ingresos esperados y resta las tarjetas que pagas desde esta cuenta (o sin cuenta indicada) y las cuotas con cargo en ella. No incluye gastos esenciales ni reserva.`
-              : "Vincula una cuenta de nómina en Preferencias para proyectar tu saldo día a día."}
+                ? `Hasta el ${shortDate(projection.through)}. Suma las cuentas de uso libre y descuenta lo apartado para metas, las tarjetas y las cuotas que se pagan desde esas cuentas. No incluye gastos esenciales ni reserva.`
+                : `${projection.accountName} · hasta el ${shortDate(projection.through)}. Suma los ingresos esperados y resta las tarjetas y cuotas que se pagan desde esta cuenta. No incluye gastos esenciales ni reserva.`
+              : "Vincula una cuenta de nómina en Ingresos para proyectar tu saldo día a día."}
           </p>
         </div>
         <div className="segmented" role="group" aria-label="Alcance de la proyección">
@@ -1387,7 +1416,7 @@ export function CalendarView({
             type="button"
             className={scope === "payroll" ? "active" : ""}
             aria-pressed={scope === "payroll"}
-            onClick={() => setScope("payroll")}
+            onClick={() => { setScope("payroll"); setProjectionPage(1); }}
           >
             Nómina
           </button>
@@ -1395,7 +1424,7 @@ export function CalendarView({
             type="button"
             className={scope === "total" ? "active" : ""}
             aria-pressed={scope === "total"}
-            onClick={() => setScope("total")}
+            onClick={() => { setScope("total"); setProjectionPage(1); }}
           >
             Total disponible
           </button>
@@ -1432,7 +1461,7 @@ export function CalendarView({
             </p>
           )}
           {projection.events.length ? (
-            <div className="table-wrap">
+            <><div className="table-wrap">
               <table className="budget-table">
                 <thead>
                   <tr>
@@ -1443,7 +1472,7 @@ export function CalendarView({
                   </tr>
                 </thead>
                 <tbody>
-                  {projection.events.map((e, i) => (
+                  {pageRows(projection.events, eventPage).map((e, i) => (
                     <tr key={i}>
                       <td data-label="Fecha">
                         {shortDate(e.date)}
@@ -1467,14 +1496,15 @@ export function CalendarView({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div><HistoryPagination count={projection.events.length} page={eventPage} change={setProjectionPage} /></>
           ) : (
-            <p className="caption">No hay ingresos ni pagos previstos en los próximos 90 días.</p>
+            <p className="caption">No hay ingresos ni pagos previstos hasta el {shortDate(projection.through)}.</p>
           )}
         </>
       )}
     </section>
     <section className="panel">
+      <h2>Pagos de tarjetas por quincena</h2>
       <p className="caption">
         Calendario hasta {shortDate(view.horizon)}. Las proyecciones suponen que
         pagas cada periodo completo antes del siguiente corte, sin nuevas
@@ -1515,7 +1545,7 @@ export function CalendarView({
             </tr>
           </thead>
           <tbody>
-            {rows.map((s, i) => (
+            {pageRows(rows, cutPage).map((s, i) => (
               <tr key={s.id + i}>
                 <td>{shortDate(s.payday)}</td>
                 <td>{s.name}</td>
@@ -1529,6 +1559,11 @@ export function CalendarView({
                       ? "Estimado vigente"
                       : "Proyección"
                     : "Confirmado"}
+                  {s.current && s.pendingCents > 0 && live(p.cashAccounts).some(a => accountFree(p, a.id)) && (
+                    <button className="text-button" onClick={() => modal({ type: "debtPayment", kind: "card", targetId: s.cardId })}>
+                      Registrar pago
+                    </button>
+                  )}
                   {s.current && s.cutDate <= view.today && (
                     <button
                       className="text-button"
@@ -1545,9 +1580,11 @@ export function CalendarView({
           </tbody>
         </table>
       </div>
+      {rows.length > 0 && <HistoryPagination count={rows.length} page={cutPage} change={setCardsPage} />}
+    </section>
       {view.obligations.length > 0 && (
-        <>
-          <h3>Compromisos con personas</h3>
+        <section className="panel">
+          <h2>Compromisos de préstamos</h2>
           <div className="table-wrap">
             <table>
               <thead>
@@ -1559,25 +1596,31 @@ export function CalendarView({
                 </tr>
               </thead>
               <tbody>
-                {view.obligations.map((o, i) => (
+                {pageRows(view.obligations, obligationPage).map((o, i) => (
                   <tr key={i}>
                     <td>{shortDate(o.payday)}</td>
                     <td>{view.loans.find((l) => l.id === o.loanId)?.person}</td>
                     <td>{shortDate(o.dueDate)}</td>
-                    <td className="numeric">{money(o.amountCents)}</td>
+                    <td className="numeric">{money(o.amountCents)}
+                      {live(p.cashAccounts).some(a => accountFree(p, a.id)) && view.obligations.find(row => row.loanId === o.loanId) === o && (
+                        <button className="text-button" onClick={() => modal({ type: "debtPayment", kind: "loan", targetId: o.loanId, dueDate: o.dueDate })}>
+                          Registrar pago
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </>
+          <HistoryPagination count={view.obligations.length} page={obligationPage} change={setLoansPage} />
+        </section>
       )}
       {!rows.length && !view.obligations.length && (
         <p className="muted">
           Registra una tarjeta o un préstamo para construir tu calendario.
         </p>
       )}
-    </section>
     </>
   );
 }
@@ -1737,7 +1780,7 @@ export function BudgetView({
                 className="secondary"
                 onClick={() => modal({ type: "estimate", payday: focus.payday })}
               >
-                Actualizar estimado en Preferencias
+                Actualizar estimado de nómina
               </button>
             )}
             <button
@@ -1750,7 +1793,7 @@ export function BudgetView({
           {focus.canUpdateEstimate && (
             <p className="caption">
               Recibiste un monto distinto al configurado. Si no actualizas
-              Preferencias, solo esta quincena usa el monto real.
+              Ingresos, solo esta quincena usa el monto real.
             </p>
           )}
           <div
@@ -2029,6 +2072,10 @@ export function LoansView({
 }) {
   const p = session.portfolio;
   const [filter, setFilter] = useState<"active" | "closed">("active");
+  const [paymentDetail, setPaymentDetail] = useState(linkedHistoryId);
+  const selectedPayment = p.loanPayments.find(a => a.id === paymentDetail);
+  const selectedCharge = p.cashEntries.find(e => e.value.loanPaymentId === paymentDetail);
+  const selectedLoan = p.loans.find(l => l.id === selectedPayment?.value.loanId);
   const isClosed = (l: LoanView) => p.loans.find((r) => r.id === l.id)!.value.archived || l.balanceCents === 0;
   const activeLoans = view.loans.filter((l) => !isClosed(l)),
     closedLoans = view.loans.filter(isClosed),
@@ -2188,6 +2235,11 @@ export function LoansView({
                 >
                   {l.loanType === "bank" ? "Registrar pago" : "Registrar abono"}
                 </button>
+                {!value.archived && l.balanceCents > 0 && live(p.cashAccounts).some(a => accountFree(p, a.id)) && (
+                  <button className="primary" onClick={() => modal({ type: "debtPayment", kind: "loan", targetId: l.id })}>
+                    Registrar desde cuenta
+                  </button>
+                )}
                 {l.loanType !== "bank" && (
                   <button className="secondary" onClick={() => modal({ type: "loanAdvance", loanId: l.id })}>
                     Pedir más
@@ -2260,7 +2312,9 @@ export function LoansView({
                   .map((a) => (
                     <div className="settings-row" key={a.id}>
                       <span>
-                        {shortDate(a.value.date)} · {a.value.description}
+                        <button className="text-button" onClick={() => setPaymentDetail(a.id)}>
+                          {shortDate(a.value.date)} · {a.value.description || "Pago"}
+                        </button>
                         <small>
                           {money(a.value.amountCents)} ·{" "}
                           {a.voided
@@ -2275,6 +2329,11 @@ export function LoansView({
                         {l.loanType === "bank" && !value.archived && !a.voided && !a.value.scheduled && a.value.date <= view.today && (
                           <button className="text-button" onClick={() => modal({ type: "loanSettlement", paymentId: a.id })}>
                             {a.value.settledInstallmentDate ? "Corregir cuota" : "Confirmar cuota"}
+                          </button>
+                        )}
+                        {!a.voided && a.value.scheduled && live(p.cashAccounts).some(account => accountFree(p, account.id)) && (
+                          <button className="text-button" onClick={() => modal({ type: "debtPayment", kind: "loan", targetId: l.id, scheduledPaymentId: a.id })}>
+                            Confirmar desde cuenta
                           </button>
                         )}
                         {!a.voided && a.value.scheduled && (
@@ -2314,6 +2373,13 @@ export function LoansView({
           );
         })}
       </div>
+      {selectedPayment && (
+        <Dialog title={selectedLoan ? `Pago · ${selectedLoan.value.person}` : "Pago del préstamo"} close={() => setPaymentDetail("")}>
+          <p>{shortDate(selectedPayment.value.date)} · {money(selectedPayment.value.amountCents)} · {selectedPayment.voided ? "Anulado" : selectedPayment.value.scheduled ? "Programado" : "Realizado"}</p>
+          {selectedPayment.value.description && <p>{selectedPayment.value.description}</p>}
+          {selectedCharge && <a className="secondary" href={`${accountsHistory}&registro=${selectedCharge.id}`}>Ver cargo en cuenta</a>}
+        </Dialog>
+      )}
     </>
   );
 }

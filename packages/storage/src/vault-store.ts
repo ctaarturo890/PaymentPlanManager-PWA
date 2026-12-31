@@ -4,6 +4,7 @@ import { canonical } from '@paymentplan/contracts';
 // Only public envelope metadata and authenticated encrypted blocks reach IndexedDB.
 export interface VaultMetadata {
   readonly vaultId: string; readonly version: number; readonly deviceId: string; readonly sequence: number; readonly header: unknown;
+  readonly restoring?: boolean;
 }
 export interface StoredVault { readonly metadata: VaultMetadata; readonly blocks: readonly EncryptedBlock[]; readonly pending: readonly EncryptedBlock[] }
 export interface InboxKey { vaultId: string; publicKey: JsonWebKey; privateBlock: EncryptedBlock }
@@ -31,11 +32,13 @@ export class IndexedVaultStore {
     const db = await this.database, tx = db.transaction('meta', 'readonly'), done = complete(tx);
     const result = await request(tx.objectStore('meta').getAll()) as VaultMetadata[]; await done; return result;
   }
-  async initialize(header: { readonly vaultId: string }, replaceHeader = false): Promise<void> {
+  async initialize(header: { readonly vaultId: string }, replaceHeader = false, restoring?: boolean): Promise<void> {
     const db = await this.database, tx = db.transaction('meta', 'readwrite', { durability: 'strict' }), done = complete(tx), store = tx.objectStore('meta');
     const existing = await request(store.get(header.vaultId)) as VaultMetadata | undefined;
     if (existing && !replaceHeader) { tx.abort(); await done; }
-    store.put(existing ? { ...existing, header, version: existing.version + 1 } : { vaultId: header.vaultId, version: 0, deviceId: crypto.randomUUID(), sequence: 0, header });
+    const metadata = existing ? { ...existing, header, version: existing.version + 1 }
+      : { vaultId: header.vaultId, version: 0, deviceId: crypto.randomUUID(), sequence: 0, header };
+    store.put(restoring === undefined ? metadata : { ...metadata, restoring });
     await done;
   }
   async load(vaultId: string): Promise<StoredVault> {

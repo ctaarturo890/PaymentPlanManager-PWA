@@ -1,6 +1,6 @@
 # Ingresos programados
 
-Disponible en Preferencias, Presupuesto y Calendario. Requiere una cuenta de nómina activa. Solo contempla aguinaldo y fondo de ahorro del trabajo: no administra aportaciones ni un fondo interno.
+Se administra desde **Ingresos → Ingresos programados**. El Presupuesto y el Calendario muestran las previsiones y enlazan a esa vista. Requiere una cuenta de nómina activa. Solo contempla aguinaldo y fondo de ahorro del trabajo: no administra aportaciones ni un fondo interno.
 
 ## Programar
 

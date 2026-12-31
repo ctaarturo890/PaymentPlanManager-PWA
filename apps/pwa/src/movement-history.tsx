@@ -6,7 +6,7 @@ import { Dialog, csvCell, download, money, shortDate } from './ui.tsx';
 
 const types = {
   income: ['Ingreso', '↓'], expense: ['Gasto', '↑'], transfer: ['Transferencia', '⇄'],
-  cardPayment: ['Pago a tarjeta', '↗'], payment: ['Pago', '↓'], interest: ['Interés', '%'], fee: ['Comisión', '•'],
+  cardPayment: ['Pago a tarjeta', '↗'], loanPayment: ['Pago de préstamo', '↗'], payment: ['Pago', '↓'], interest: ['Interés', '%'], fee: ['Comisión', '•'],
 } as const;
 export function MovementType({ kind }: { kind: keyof typeof types }) {
   return <span className={`movement-type movement-type-${kind}`}><span aria-hidden="true">{types[kind][1]}</span> {types[kind][0]}</span>;
@@ -57,7 +57,7 @@ export function AccountHistory({ p, today, edit, remove, restore, disabled }: { 
     <div className="filter-bar">
       <label>Buscar<input type="search" value={query} onChange={e => filter(setQuery, e.target.value)} placeholder="Concepto o cuenta" /></label>
       <label>Cuenta<select value={account} onChange={e => filter(setAccount, e.target.value)}><option value="">Todas</option>{p.cashAccounts.filter(a => !a.voided).map(a => <option key={a.id} value={a.id}>{a.value.name}</option>)}</select></label>
-      <label>Tipo<select value={kind} onChange={e => filter(setKind, e.target.value)}><option value="">Todos</option>{(['income', 'expense', 'transfer', 'cardPayment'] as const).map(k => <option key={k} value={k}>{types[k][0]}</option>)}</select></label>
+      <label>Tipo<select value={kind} onChange={e => filter(setKind, e.target.value)}><option value="">Todos</option>{(['income', 'expense', 'transfer', 'cardPayment', 'loanPayment'] as const).map(k => <option key={k} value={k}>{types[k][0]}</option>)}</select></label>
       <label>Estado<select value={status} onChange={e => filter(setStatus, e.target.value)}><option value="">Todos</option><option value="active">Registrados</option><option value="voided">Anulados</option></select></label>
       <label>Desde<input type="date" value={from} onChange={e => filter(setFrom, e.target.value)} /></label>
       <label>Hasta<input type="date" value={to} min={from} onChange={e => filter(setTo, e.target.value)} /></label>
@@ -71,11 +71,11 @@ export function AccountHistory({ p, today, edit, remove, restore, disabled }: { 
         <td>{shortDate(v.date)}</td><td><MovementType kind={v.kind} />{voided && <small>Anulado</small>}</td>
         <td className="numeric history-amount">{v.kind === 'transfer' && !account ? money(v.amountCents) : signedMoney(sign(v) * v.amountCents)}</td>
         <td><MovementActions>{voided ? <button disabled={disabled} className="secondary" onClick={() => restore(id)}>Restaurar</button> : <>
-          {v.kind !== 'cardPayment' && <button disabled={disabled} className="secondary" onClick={() => edit(id)}>Editar</button>}
+          {v.kind !== 'cardPayment' && v.kind !== 'loanPayment' && <button disabled={disabled} className="secondary" onClick={() => edit(id)}>Editar</button>}
           <button disabled={disabled} className="text-button" onClick={() => remove(id)}>Anular</button></>}</MovementActions></td>
       </tr>)}
     </tbody></table></div>}
     <HistoryPagination count={rows.length} page={at} change={setPage} />
-    {selected && <Dialog title={selected.value.description || types[selected.value.kind][0]} close={() => setDetail('')}><p>{shortDate(selected.value.date)} · {money(selected.value.amountCents)} · {selected.voided ? 'Anulado' : 'Registrado'}</p><p>{accountName(selected.value.accountId)}{selected.value.toAccountId && ' → ' + accountName(selected.value.toAccountId)}</p><MovementType kind={selected.value.kind} />{selected.value.cardMovementId && <p><a className="secondary" href={`#/movimientos?registro=${selected.value.cardMovementId}`}>Ver pago en tarjeta</a></p>}</Dialog>}
+    {selected && <Dialog title={selected.value.description || types[selected.value.kind][0]} close={() => setDetail('')}><p>{shortDate(selected.value.date)} · {money(selected.value.amountCents)} · {selected.voided ? 'Anulado' : 'Registrado'}</p><p>{accountName(selected.value.accountId)}{selected.value.toAccountId && ' → ' + accountName(selected.value.toAccountId)}</p><MovementType kind={selected.value.kind} />{selected.value.cardMovementId && <p><a className="secondary" href={`#/movimientos?registro=${selected.value.cardMovementId}`}>Ver pago en tarjeta</a></p>}{selected.value.loanPaymentId && <p><a className="secondary" href={`#/prestamos?registro=${selected.value.loanPaymentId}`}>Ver pago del préstamo</a></p>}</Dialog>}
   </section>;
 }

@@ -2643,6 +2643,9 @@ export const schemas: Readonly<Record<string, Schema>> = {
           "payrollPayday": {
             "$ref": "#/$defs/date"
           },
+          "loanPaymentId": {
+            "$ref": "#/$defs/uuid"
+          },
           "amountCents": {
             "type": "integer",
             "minimum": 1,
@@ -2653,7 +2656,8 @@ export const schemas: Readonly<Record<string, Schema>> = {
               "income",
               "expense",
               "transfer",
-              "cardPayment"
+              "cardPayment",
+              "loanPayment"
             ]
           },
           "description": {

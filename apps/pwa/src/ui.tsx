@@ -65,12 +65,13 @@ export function Dialog({ title, children, close, className = '' }: { title: stri
   useEffect(() => { const dialog = ref.current!; dialog.showModal(); return () => { if (dialog.open) dialog.close(); }; }, []);
   return <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); close(); }}><div className="dialog-heading"><h2 id={titleId}>{title}</h2><button className="icon-button" onClick={close} aria-label="Cerrar ventana">×</button></div>{children}</dialog>;
 }
-export function FormDialog({ title, children, close, submit, busy = false, error = '', onInput }: {
+export function FormDialog({ title, children, close, submit, busy = false, error = '', onInput, submitLabel = 'Guardar', submitDisabled = false }: {
   title: string; children: ReactNode; close: () => void; submit: (data: FormData) => void; busy?: boolean; error?: string; onInput?: (data: FormData) => void;
+  submitLabel?: string; submitDisabled?: boolean;
 }) {
   function handle(event: FormEvent<HTMLFormElement>) { event.preventDefault(); submit(new FormData(event.currentTarget)); }
   return <Dialog title={title} close={close}><form onSubmit={handle} onInput={event => onInput?.(new FormData(event.currentTarget))}><div className="form-grid">{children}</div>{error && <p role="alert" className="alert error">{error}</p>}
-    <div className="dialog-actions"><button type="button" className="secondary" onClick={close}>Cancelar</button><button className="primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div></form></Dialog>;
+    <div className="dialog-actions"><button type="button" className="secondary" onClick={close}>Cancelar</button><button className="primary" disabled={busy || submitDisabled}>{busy ? 'Guardando…' : submitLabel}</button></div></form></Dialog>;
 }
 export function Empty({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
   return <section className="empty-panel"><span className="empty-icon"><Icon name="card" size={30} /></span><h2>{title}</h2><p>{text}</p>{action}</section>;

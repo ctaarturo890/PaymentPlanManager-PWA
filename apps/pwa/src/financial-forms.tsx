@@ -6,15 +6,21 @@ import { addDays, bankLoanLastDueDate, bankLoanSchedule, civilDate, payrollRecei
 import type { CutView } from '@paymentplan/domain';
 import type { Installment, Loan } from '@paymentplan/contracts';
 import { PaymentAllocation } from './payment-allocation.tsx';
+import { DebtPaymentForm } from './debt-payments.tsx';
+import type { DebtPaymentModal } from './debt-payments.tsx';
 import { Check, Field, FormDialog, MoneyField, SelectField, amount, money, optionalMoney, parseMoney, str } from './ui.tsx';
 
-export type FinancialModal = { type: 'card'; id?: string } | { type: 'movement'; id?: string; cardId?: string; planId?: string; quotaNumber?: number; capitalCents?: number; interestCents?: number } | { type: 'plan'; id?: string; cardId: string; purchaseId?: string }
+export type FinancialModal = DebtPaymentModal | { type: 'card'; id?: string } | { type: 'movement'; id?: string; cardId?: string; planId?: string; quotaNumber?: number; capitalCents?: number; interestCents?: number } | { type: 'plan'; id?: string; cardId: string; purchaseId?: string }
   | { type: 'loan'; id?: string } | { type: 'loanPayment'; loanId: string } | { type: 'loanSettlement'; paymentId: string } | { type: 'loanAdvance'; loanId: string } | { type: 'reconcile'; cardId: string }
   | { type: 'allocation'; id: string } | { type: 'cut'; cardId: string; cut: CutView; create?: boolean } | { type: 'reserve'; cardId: string; cut: CutView } | { type: 'budget'; payday: string } | { type: 'payroll'; payday: string } | { type: 'estimate'; payday: string } | { type: 'loanInstallment'; loanId: string; dueDate: string };
-export function FinancialForm(props: FinancialFormProps) { return props.modal.type === 'allocation' ? <PaymentAllocation id={props.modal.id} session={props.session} today={props.today} close={props.close} save={props.save} /> : <FinancialEditor {...props} modal={props.modal} />; }
+export function FinancialForm(props: FinancialFormProps) {
+  if (props.modal.type === 'debtPayment') return <DebtPaymentForm {...props} modal={props.modal} />;
+  if (props.modal.type === 'allocation') return <PaymentAllocation id={props.modal.id} session={props.session} today={props.today} close={props.close} save={props.save} />;
+  return <FinancialEditor {...props} modal={props.modal} />;
+}
 type FinancialFormProps = { modal: FinancialModal; session: VaultSession; today: string; close: () => void; save: (changes: Change[]) => Promise<void> };
 function FinancialEditor({ modal, session, today, close, save }: {
-  modal: Exclude<FinancialModal, { type: 'allocation' }>; session: VaultSession; today: string; close: () => void; save: (changes: Change[]) => Promise<void>;
+  modal: Exclude<FinancialModal, { type: 'allocation' | 'debtPayment' }>; session: VaultSession; today: string; close: () => void; save: (changes: Change[]) => Promise<void>;
 }) {
   const p = session.portfolio, cmd = session.commands(today), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const existingLoan = modal.type === 'loan' ? p.loans.find(l => l.id === modal.id)?.value : undefined;
@@ -237,7 +243,7 @@ function FinancialEditor({ modal, session, today, close, save }: {
       <p className="form-note">Márcalo si el importe real liquida la cuota aunque difiera del estimado. En préstamos progresivos el capital aplicado es estimado.</p></>;
   } else if (modal.type === 'estimate') {
     const b = view.budgets.find(b => b.payday === modal.payday)!, day15 = civilDate(modal.payday).day === 15;
-    title = 'Actualizar estimado de Preferencias';
+    title = 'Actualizar estimado de nómina';
     fields = <p className="form-note">El ingreso {day15 ? 'del 15' : 'de fin de mes'} pasará de {money(b.expectedIncomeCents)} a {money(b.receivedIncomeCents ?? 0)} para las quincenas futuras. Las quincenas ya confirmadas no cambian.</p>;
   } else if (modal.type === 'payroll') {
     const b = view.budgets.find(b => b.payday === modal.payday)!;

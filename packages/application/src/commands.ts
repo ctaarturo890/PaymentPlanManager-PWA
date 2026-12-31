@@ -262,14 +262,20 @@ export class FinancialCommands {
     if (live(this.portfolio.loanPayments).some(p => p.id !== paymentId && p.value.loanId === loanId && p.value.settledInstallmentDate === date))
       throw Error('Esa cuota ya tiene un pago confirmado.');
   }
-  loanPayment(loanId: string, date: string, amountCents: number, description: string, settledInstallmentDate?: string): Change[] {
-    if (record(this.portfolio.loans, loanId).value.archived) throw Error('Reabre el préstamo antes de registrar un abono.');
+  loanPayment(loanId: string, date: string, amountCents: number, description: string, settledInstallmentDate?: string, scheduledPaymentId?: string): Change[] {
+    const loan = record(this.portfolio.loans, loanId);
+    if (loan.voided || loan.value.archived) throw Error('Reabre el préstamo antes de registrar un abono.');
+    const planned = scheduledPaymentId ? record(this.portfolio.loanPayments, scheduledPaymentId) : undefined;
+    if (planned && (planned.voided || planned.value.loanId !== loanId || !planned.value.scheduled || date > this.context.today))
+      throw Error('El abono programado ya no está disponible para confirmar.');
     if (settledInstallmentDate) {
       if (date > this.context.today) throw Error('Solo un pago realizado puede confirmar una cuota.');
       this.validateSettledInstallment(loanId, settledInstallmentDate);
     }
-    return this.checked([{ entityType: 'loanPayment', entityId: this.context.newId(), payload: { loanId, date, amountCents, description: description.trim(), scheduled: date > this.context.today,
-      ...(settledInstallmentDate ? { settledInstallmentDate } : {}), ...this.stamp() }, voided: false }]);
+    const stamp = planned ? { recordedAt: planned.value.recordedAt, legacyOrdinal: planned.value.legacyOrdinal } : this.stamp();
+    return this.checked([{ entityType: 'loanPayment', entityId: planned?.id ?? this.context.newId(),
+      payload: { loanId, date, amountCents, description: description.trim(), scheduled: date > this.context.today,
+        ...(settledInstallmentDate ? { settledInstallmentDate } : {}), ...stamp }, voided: false }]);
   }
   confirmLoanInstallment(paymentId: string, dueDate: string | null): Change[] {
     const payment = record(this.portfolio.loanPayments, paymentId);
@@ -294,7 +300,7 @@ export class FinancialCommands {
     if (payment && !payment.voided) throw Error('Esa cuota ya está pagada.');
     this.validateSettledInstallment(loanId, dueDate, paymentId);
     const description = `Pago de préstamo ${loan.value.person}`;
-    const entry: CashEntry = { accountId: account.id, toAccountId: null, cardMovementId: null, date: dueDate, amountCents, kind: 'expense', categoryId: null, description };
+    const entry: CashEntry = { accountId: account.id, toAccountId: null, cardMovementId: null, loanPaymentId: paymentId, date: dueDate, amountCents, kind: 'loanPayment', categoryId: null, description };
     return this.checked([
       { entityType: 'loanPayment', entityId: paymentId, payload: { loanId, date: dueDate, amountCents, description, scheduled: false,
         ...(settled ? { settledInstallmentDate: dueDate } : {}), ...(payment ? { recordedAt: payment.value.recordedAt, legacyOrdinal: payment.value.legacyOrdinal } : this.stamp()) }, voided: false },
@@ -303,6 +309,11 @@ export class FinancialCommands {
   }
   changeLoanPayment(id: string, action: 'void' | 'restore' | 'realize'): Change[] {
     const p = record(this.portfolio.loanPayments, id);
+    const entry = this.portfolio.cashEntries.find(e => e.value.loanPaymentId === id);
+    if (entry) {
+      if (action === 'realize') throw Error('El pago vinculado ya tiene un cargo en Cuentas.');
+      return action === 'void' ? this.voidExtension('cashEntry', entry.id) : this.restoreCashEntry(entry.id);
+    }
     if (action === 'realize' && (p.voided || (!p.value.scheduled && p.value.date <= this.context.today))) throw Error('El abono ya está realizado o anulado.');
     return this.checked([{ entityType: 'loanPayment', entityId: id, payload: action === 'realize' ? { ...p.value, date: this.context.today, scheduled: false } : p.value, voided: action === 'void' }]);
   }
@@ -455,13 +466,36 @@ export class FinancialCommands {
   }
   saveCashEntry(payload: CashEntry, id?: string) {
     if (id && isScheduledDeposit(this.portfolio, id)) throw Error('Edita este depósito desde Ingresos programados.');
-    if (id && record(this.portfolio.cashEntries, id).value.kind === 'cardPayment') throw Error('El pago vinculado conserva ambos saldos. Anúlalo desde Cuentas antes de registrarlo de nuevo.');
+    const previous = id ? record(this.portfolio.cashEntries, id).value : undefined;
+    if (previous?.cardMovementId || previous?.loanPaymentId || payload.kind === 'cardPayment' || payload.kind === 'loanPayment')
+      throw Error('Usa el registro de pagos para conservar los saldos vinculados.');
     if (record(this.portfolio.cashAccounts, payload.accountId).value.archived || (payload.toAccountId && record(this.portfolio.cashAccounts, payload.toAccountId).value.archived)) throw Error('Selecciona cuentas activas.');
     return this.saveExtension('cashEntry', { ...payload, description: payload.description.trim() }, id);
   }
-  payCardFromAccount(accountId: string, cardId: string, date: string, amountCents: number, description: string): Change[] {
-    if (record(this.portfolio.cashAccounts, accountId).value.archived || date > this.context.today) throw Error('Selecciona una cuenta activa y una fecha de pago real.');
-    const changes = this.recordMovement({ cardId, date, amountCents, description, kind: 'payment', statementId: null, allocations: [] });
+  private validatePaymentAccount(accountId: string, date: string): void {
+    const account = record(this.portfolio.cashAccounts, accountId);
+    if (account.voided || account.value.archived || date > this.context.today || date < account.value.openingDate)
+      throw Error('Selecciona una cuenta activa y una fecha real desde su saldo inicial.');
+  }
+
+  payLoanFromAccount(accountId: string, loanId: string, date: string, amountCents: number, description: string, options?: { settledInstallmentDate?: string; scheduledPaymentId?: string }): Change[] {
+    this.validatePaymentAccount(accountId, date);
+    const changes = this.loanPayment(loanId, date, amountCents, description, options?.settledInstallmentDate, options?.scheduledPaymentId);
+    const payment = changes.find(c => c.entityType === 'loanPayment')!;
+    changes.push({ entityType: 'cashEntry', entityId: this.context.newId(), voided: false,
+      payload: { accountId, toAccountId: null, cardMovementId: null, loanPaymentId: payment.entityId, date, amountCents, description: description.trim(), kind: 'loanPayment', categoryId: null } });
+    return this.checked(changes);
+  }
+
+  payCardFromAccount(accountId: string, cardId: string, date: string, amountCents: number, description: string, options?: { statementId?: string; scheduledPaymentId?: string }): Change[] {
+    this.validatePaymentAccount(accountId, date);
+    const card = record(this.portfolio.cards, cardId);
+    if (card.voided || card.value.archived) throw Error('Selecciona una tarjeta activa.');
+    const planned = options?.scheduledPaymentId ? record(this.portfolio.movements, options.scheduledPaymentId) : undefined;
+    if (planned && (planned.voided || planned.value.cardId !== cardId || planned.value.kind !== 'payment' || !planned.value.scheduled))
+      throw Error('El pago programado ya no está disponible para confirmar.');
+    const changes = this.recordMovement({ cardId, date, amountCents, description, kind: 'payment',
+      statementId: options?.statementId ?? null, allocations: planned?.value.allocations ?? [] }, planned?.id);
     const movement = changes.find(c => c.entityType === 'movement')!;
     changes.push({ entityType: 'cashEntry', entityId: this.context.newId(), payload: { accountId, toAccountId: null, cardMovementId: movement.entityId, date, amountCents, description: description.trim(), kind: 'cardPayment', categoryId: null }, voided: false });
     return this.checked(changes);
@@ -539,6 +573,10 @@ export class FinancialCommands {
       if (m.value.reconciled || this.portfolio.balances.some(b => b.value.includedMovementIds.includes(m.id))) throw Error('El pago conciliado conserva su historial.');
       changes.push({ entityType: 'movement', entityId: m.id, payload: m.value, voided: true });
     }
+    if (entityType === 'cashEntry' && 'loanPaymentId' in row.value && row.value.loanPaymentId) {
+      const payment = record(this.portfolio.loanPayments, row.value.loanPaymentId as string);
+      changes.push({ entityType: 'loanPayment', entityId: payment.id, payload: payment.value, voided: true });
+    }
     return this.checked(changes);
   }
   restoreCashEntry(id: string): Change[] {
@@ -549,6 +587,10 @@ export class FinancialCommands {
       const m = record(this.portfolio.movements, row.value.cardMovementId);this.editableDate(m.value.cardId, m.value.date);
       if (m.value.reconciled || this.portfolio.balances.some(b => b.value.includedMovementIds.includes(m.id))) throw Error('El pago conciliado conserva su historial.');
       changes.push({ entityType: 'movement', entityId: m.id, payload: m.value, voided: false });
+    }
+    if (row.value.loanPaymentId) {
+      const payment = record(this.portfolio.loanPayments, row.value.loanPaymentId);
+      changes.push({ entityType: 'loanPayment', entityId: payment.id, payload: payment.value, voided: false });
     }
     return this.checked(changes);
   }

@@ -263,8 +263,9 @@ export type CashEntry = {
   readonly "cardMovementId": (Uuid) | (null);
   readonly "date": Date;
   readonly "payrollPayday"?: Date;
+  readonly "loanPaymentId"?: Uuid;
   readonly "amountCents": number;
-  readonly "kind": "income" | "expense" | "transfer" | "cardPayment";
+  readonly "kind": "income" | "expense" | "transfer" | "cardPayment" | "loanPayment";
   readonly "description": string;
   readonly "categoryId": (Uuid) | (null);
 };

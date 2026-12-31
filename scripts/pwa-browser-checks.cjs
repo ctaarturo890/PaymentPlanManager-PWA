@@ -49,7 +49,8 @@ async function save(page) { await page.getByRole('dialog').getByRole('button', {
       await page.locator('.credit-months').first().click();
       assert.equal(await page.locator('.installment-detail').count(),1); await page.screenshot({path:path.join(output,`${name}-tarjetas.png`),fullPage:true});
       await page.getByRole('dialog',{name:'Planes de Tarjeta sintética',exact:true}).getByRole('button',{name:'Cerrar ventana'}).click();
-      await page.getByRole('button',{name:'Registrar movimiento',exact:true}).click(); const today = await page.locator('input[name="date"]').inputValue(); await fill(page,'amount','250'); await fill(page,'description','Compra local sintética'); await save(page);
+      const registerCard=async()=>{await page.getByRole('button',{name:'Registrar movimiento',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:/Movimiento de tarjeta/}).click();};
+      await registerCard(); const today = await page.locator('input[name="date"]').inputValue(); await fill(page,'amount','250'); await fill(page,'description','Compra local sintética'); await save(page);
       for (const [label,title] of [['Movimientos','Tus movimientos'],['Calendario','Tu calendario de pagos'],['Presupuesto','Tu presupuesto'],['Préstamos','Préstamos personales y bancarios'],['Periodos','Tus resúmenes'],['Preferencias','A tu manera']]) {
         await go(page,label); await page.getByRole('heading',{name:title,exact:true,level:1}).waitFor();
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name} ${label} overflow`);
@@ -108,7 +109,7 @@ async function save(page) { await page.getByRole('dialog').getByRole('button', {
       await go(page,'Tarjetas'); await page.locator('.credit-card').waitFor(); assert.equal(await page.locator('.credit-card').count(),1);
       await page.evaluate(()=>navigator.serviceWorker.ready); await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller)); await context.setOffline(true); await page.reload();
       await page.getByRole('heading',{name:'Desbloquea tu cartera'}).waitFor(); await fill(page,'password','synthetic-recovered-password'); await page.getByRole('button',{name:'Desbloquear',exact:true}).click(); await page.locator('.credit-card').waitFor();
-      await page.getByRole('button',{name:'Registrar movimiento',exact:true}).click(); await fill(page,'amount','100'); await fill(page,'description','Compra sin conexión'); await save(page);
+      await registerCard(); await fill(page,'amount','100'); await fill(page,'description','Compra sin conexión'); await save(page);
       for(let i=2;i<=4;i++){await page.getByRole('button',{name:'Agregar tarjeta',exact:true}).click();await fill(page,'name',`Tarjeta ${i}`);await fill(page,'bank','Banco sintético');await fill(page,'limit','10000');await fill(page,'available',10000-i*1000);await fill(page,'debt',i*1000);await save(page);}
       if(name==='desktop'){const boxes=await page.locator('.credit-card').evaluateAll(cards=>cards.map(c=>c.getBoundingClientRect().top));assert.equal(new Set(boxes).size,1,'Four cards fit one desktop row');}
       await page.locator('.credit-months').first().click();
@@ -121,7 +122,7 @@ async function save(page) { await page.getByRole('dialog').getByRole('button', {
       await page.screenshot({path:path.join(output,`${name}-offline.png`),fullPage:true});
       if(name==='desktop'&&!process.env.PAYMENTPLAN_BROWSER_BASE_URL){
         await context.setOffline(false);workerRevision++;await page.evaluate(async()=>{const registration=await navigator.serviceWorker.getRegistration();await registration.update()});
-        await page.getByRole('button',{name:'Actualizar aplicación'}).waitFor();await page.getByRole('button',{name:'Registrar movimiento',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Actualizar aplicación'}).isDisabled(),true,'Update must protect an open financial form');
+        await page.getByRole('button',{name:'Actualizar aplicación'}).waitFor();await registerCard();assert.equal(await page.getByRole('button',{name:'Actualizar aplicación'}).isDisabled(),true,'Update must protect an open financial form');
         await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Actualizar aplicación'}).click()]);await page.getByRole('heading',{name:'Desbloquea tu cartera'}).waitFor();
         await fill(page,'password','synthetic-recovered-password');await page.getByRole('button',{name:'Desbloquear',exact:true}).click();await page.locator('.credit-card').first().waitFor();assert.equal(await page.locator('.credit-card').count(),4,'Update retains encrypted financial data');
       }
@@ -149,7 +150,7 @@ async function save(page) { await page.getByRole('dialog').getByRole('button', {
       await go(page,'Simulador');await fill(page,'budget','50');await fill(page,'name1','Deuda sintética');await fill(page,'balance1','100');await fill(page,'minimum1','10');await fill(page,'rate1','0');await page.getByRole('button',{name:'Comparar estrategias'}).click();
       assert.equal(await page.getByText('2 meses',{exact:true}).count(),2);assert.equal(await page.locator('svg.payoff-chart').count(),2);await page.screenshot({path:path.join(output,name+'-simulador.png'),fullPage:true});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Growth views fit viewport');
-      await go(page,'Preferencias');await page.getByRole('button',{name:'Activar notificaciones',exact:true}).waitFor();await context.grantPermissions(['notifications']);await page.getByRole('button',{name:'Activar notificaciones',exact:true}).click();await page.getByRole('button',{name:'Desactivar notificaciones',exact:true}).waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('paymentplan-browser-alerts')),'enabled');await page.getByRole('button',{name:'Desactivar notificaciones',exact:true}).click();
+      await go(page,'Preferencias');await page.getByRole('navigation',{name:'Preferencias de la cartera'}).getByRole('link',{name:'Avisos',exact:true}).click();await page.getByRole('button',{name:'Activar notificaciones',exact:true}).waitFor();await context.grantPermissions(['notifications']);await page.getByRole('button',{name:'Activar notificaciones',exact:true}).click();await page.getByRole('button',{name:'Desactivar notificaciones',exact:true}).waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('paymentplan-browser-alerts')),'enabled');await page.getByRole('button',{name:'Desactivar notificaciones',exact:true}).click();
       await go(page,'Tarjetas');const disposable=page.locator('.credit-card').filter({has:page.getByRole('heading',{name:'Tarjeta 4',exact:true})});await disposable.locator('.card-menu summary').click();page.once('dialog',dialog=>dialog.accept());await disposable.getByRole('button',{name:'Eliminar tarjeta e historial',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.credit-card').length===3);
       console.log('PASS: '+name+', quota payments, multiple allocations, bank monthly preview, cancelled history, period close/reopen, offline education/insights/simulator and atomic card removal.');
       await go(page,'Presupuesto');

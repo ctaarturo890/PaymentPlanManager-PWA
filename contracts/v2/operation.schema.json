@@ -672,6 +672,9 @@
         "payrollPayday": {
           "$ref": "#/$defs/date"
         },
+        "loanPaymentId": {
+          "$ref": "#/$defs/uuid"
+        },
         "amountCents": {
           "type": "integer",
           "minimum": 1,
@@ -682,7 +685,8 @@
             "income",
             "expense",
             "transfer",
-            "cardPayment"
+            "cardPayment",
+            "loanPayment"
           ]
         },
         "description": {

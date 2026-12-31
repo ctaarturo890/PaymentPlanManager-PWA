@@ -49,6 +49,28 @@ test('a cash-funded card payment changes both balances once and rejects inconsis
   assert.throws(()=>h.cmd.changeMovement(m.id,'restore'),/vinculado/);
   h.commit(h.cmd.restoreCashEntry(e.id));assert.equal(cashBalance(h.p,a,today),70000);assert.equal(financeView(h.p,today).debtCents,970000);
 });
+test('confirming a planned loan payment links one charge and reverses both records', () => {
+  const h = harness(), accountId = h.account(100000);
+  h.commit(h.cmd.saveLoan({ person: 'Persona', description: 'Préstamo de prueba', principalCents: 50000, balanceDate: today,
+    dueDate: '2026-11-10', includeReceivedMoney: false, archived: false }));
+  const loanId = h.p.loans[0]!.id;
+  h.commit(h.cmd.loanPayment(loanId, '2026-11-10', 20000, 'Abono programado'));
+  const scheduledPaymentId = h.p.loanPayments[0]!.id;
+  h.commit(h.cmd.payLoanFromAccount(accountId, loanId, today, 18000, 'Abono real', { scheduledPaymentId }));
+  assert.equal(h.p.loanPayments.length, 1);
+  assert.equal(h.p.loanPayments[0]!.value.scheduled, false);
+  assert.equal(h.p.cashEntries[0]!.value.loanPaymentId, scheduledPaymentId);
+  assert.equal(cashBalance(h.p, accountId, today), 82000);
+  assert.equal(financeView(h.p, today).loans[0]!.balanceCents, 32000);
+  assert.equal(categorySpending(h.p, null, today, today, today), 0);
+  assert.throws(() => h.cmd.payLoanFromAccount(accountId, loanId, today, 18000, 'Duplicado', { scheduledPaymentId }), /ya no está/);
+  h.commit(h.cmd.changeLoanPayment(scheduledPaymentId, 'void'));
+  assert.equal(cashBalance(h.p, accountId, today), 100000);
+  assert.equal(financeView(h.p, today).loans[0]!.balanceCents, 50000);
+  h.commit(h.cmd.restoreCashEntry(h.p.cashEntries[0]!.id));
+  assert.equal(cashBalance(h.p, accountId, today), 82000);
+  assert.equal(financeView(h.p, today).loans[0]!.balanceCents, 32000);
+});
 test('categories classify independently of money and rules expose ambiguity without choosing a winner', async () => {
   const h=harness(),cardId=h.card();for(const name of ['Comida','Compras'])h.commit(h.cmd.saveCategory({name,color:'#123456',archived:false}));
   h.commit(h.cmd.recordMovement({cardId,date:today,kind:'expense',amountCents:15000,description:'CAFÉ Mercado',statementId:null,allocations:[]}));const movement=h.p.movements[0]!;

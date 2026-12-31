@@ -112,6 +112,7 @@ export function extensionIssues(p: Portfolio, today: string): FinancialIssue[] {
   unique(live(p.occurrences).map(r => ({ id: r.id, key: r.value.recurrenceId + ':' + r.value.date })), 'Hay propuestas repetidas para la misma recurrencia y fecha.');
   for (const o of live(p.occurrences)) if (!p.movements.some(m => m.id === o.value.movementId)) issue('La propuesta perdió su movimiento.', o.id);
   unique(entries.filter(e => e.value.cardMovementId !== null).map(e => ({ id: e.id, key: e.value.cardMovementId! })), 'Un pago de tarjeta se descontó de dos cuentas.');
+  unique(entries.filter(e => e.value.loanPaymentId).map(e => ({ id: e.id, key: e.value.loanPaymentId! })), 'Un pago de préstamo se descontó de dos cuentas.');
   for (const a of accounts) if (a.value.openingDate > today) issue('El saldo inicial de la cuenta no puede ser futuro.', a.id);
   for (const e of entries) {
     const v = e.value, account = accounts.find(a => a.id === v.accountId), destination = accounts.find(a => a.id === v.toAccountId);
@@ -119,6 +120,12 @@ export function extensionIssues(p: Portfolio, today: string): FinancialIssue[] {
     if (v.payrollPayday && (v.kind !== 'income' || v.payrollPayday !== paydayFor(v.payrollPayday) || v.date < payrollReceiptDate(v.payrollPayday)))
       issue('El depósito de nómina debe vincular un ingreso con su quincena válida y una fecha real no anterior al adelanto.', e.id);
     if ((v.kind === 'transfer') !== (v.toAccountId !== null) || v.toAccountId === v.accountId || (v.kind === 'cardPayment') !== (v.cardMovementId !== null)) issue('Revisa la cuenta destino y la relación con el pago de tarjeta.', e.id);
+    if ((v.kind === 'loanPayment') !== Boolean(v.loanPaymentId)) issue('Revisa la relación con el pago de préstamo.', e.id);
+    if (v.loanPaymentId) {
+      const payment = live(p.loanPayments).find(a => a.id === v.loanPaymentId);
+      if (!payment || payment.value.scheduled || payment.value.date !== v.date || payment.value.amountCents !== v.amountCents)
+        issue('El cargo de cuenta debe coincidir con el pago real de préstamo vinculado.', e.id, v.loanPaymentId);
+    }
     if (v.categoryId !== null && v.kind !== 'expense') issue('Solo los gastos de cuenta llevan categoría.', e.id);
     if (v.cardMovementId !== null) {
       const m = live(p.movements).find(m => m.id === v.cardMovementId);
