@@ -393,7 +393,7 @@ export function Dashboard({
                   <div className="payday-group-content">
                     {period.payments.length ? (
                       <div className="table-wrap">
-                        <table>
+                        <table className="payday-payments" aria-label="Pagos de tarjetas de esta quincena">
                           <thead>
                             <tr>
                               <th>Tarjeta</th>
@@ -407,12 +407,13 @@ export function Dashboard({
                           <tbody>
                             {period.payments.map((payment) => (
                               <tr key={payment.id}>
-                                <td>
+                                <td className="payday-payment-name">
                                   <strong>{payment.name}</strong>
                                 </td>
-                                <td>{shortDate(payment.cutDate)}</td>
-                                <td>{shortDate(payment.dueDate)}</td>
-                                <td>
+                                <td><small className="payday-mobile-label">Corte</small>{shortDate(payment.cutDate)}</td>
+                                <td><small className="payday-mobile-label">Vencimiento</small>{shortDate(payment.dueDate)}</td>
+                                <td className="payday-payment-status">
+                                  <small className="payday-mobile-label">Estado</small>
                                   {payment.estimated
                                     ? payment.current
                                       ? payment.cutDate <= view.today
@@ -423,10 +424,10 @@ export function Dashboard({
                                       ? "Pagado"
                                       : "Confirmado"}
                                 </td>
-                                <td className="numeric">
-                                  {money(payment.pendingCents)}
+                                <td className="numeric payday-payment-amount">
+                                  <small className="payday-mobile-label">Pendiente</small>{money(payment.pendingCents)}
                                 </td>
-                                <td>
+                                <td className="payday-payment-actions">
                                   {payment.current && payment.pendingCents > 0 && live(p.cashAccounts).some(a => accountFree(p, a.id)) && (
                                     <button className="text-button" onClick={() => modal({ type: "debtPayment", kind: "card", targetId: payment.cardId })}>
                                       Registrar pago
