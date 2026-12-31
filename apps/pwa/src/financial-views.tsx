@@ -6,6 +6,7 @@ import {
   addMonths,
   bankLoanSchedule,
   budgetFocus,
+  cardPeriodActivity,
   fixedLoanExtraSavings,
   homeSummary,
   live,
@@ -293,7 +294,7 @@ export function Dashboard({
         <section className="panel">
           <div className="section-heading">
             <h2>Préstamos bancarios</h2>
-            <a href="#/prestamos">Ver préstamos →</a>
+
           </div>
           <div className="planning-grid">
             {view.loans
@@ -473,7 +474,7 @@ export function Dashboard({
         <section className="panel">
           <div className="section-heading">
             <h2>Cuentas y metas</h2>
-            <a href="#/cuentas">Ver cuentas →</a>
+
           </div>
           {home.accounts.length ? (
             <ul className="plain-list">
@@ -513,7 +514,7 @@ export function Dashboard({
         <section className="panel">
           <div className="section-heading">
             <h2>Gasto del mes</h2>
-            <a href="#/categorias">Ver categorías →</a>
+
           </div>
           {home.categories.length ? (
             <ul className="plain-list">
@@ -545,7 +546,7 @@ export function Dashboard({
       <section className="panel">
         <div className="section-heading">
           <h2>Por revisar</h2>
-          <a href="#/movimientos">Ver movimientos →</a>
+
         </div>
         {view.cards.flatMap((c) =>
           c.alerts.map((a) => (
@@ -857,7 +858,15 @@ export function CardsView({
 }) {
   const [selected, setSelected] = useState<string | null>(null),
     p = session.portfolio;
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const selectedCard = view.cards.find((c) => c.id === selected);
+  const detailCard = view.cards.find((c) => c.id === detailCardId);
+  const activeCards = live(p.cards).filter(row => !row.value.archived);
+  const periods = new Map(activeCards.map(card => [card.id, cardPeriodActivity(p, card, view.today)]));
+  const monitored = view.cards.filter(card => {
+    const limit = activeCards.find(row => row.id === card.id)!.value.limitCents;
+    return limit > 0 && card.debtCents / limit >= 0.6;
+  });
   function openPlans(cardId: string) {
     setSelected(cardId);
   }
@@ -881,13 +890,14 @@ export function CardsView({
           text="Tus tarjetas tendrán sus propios saldos, color, corte y plan de pagos."
         />
       )}
+      {monitored.length > 0 && <p className="alert credit-usage-alert"><strong>Revisa el uso de crédito.</strong> {monitored.map(card => card.name).join(", ")}. Aviso desde 60 % de uso; umbral de seguimiento 70 %.</p>}
       <div className="credit-grid">
         {view.cards.map((c) => {
           const data = p.cards.find((r) => r.id === c.id)!.value,
             cut = c.cuts.find((s) => s.current)!;
-          const planCount = c.plans.filter(
-            (plan) => !plan.cancelled && plan.remainingCents > 0,
-          ).length;
+          const period = periods.get(c.id)!;
+          const usage = data.limitCents > 0 ? Math.max(0, c.debtCents) / data.limitCents * 100 : null;
+          const usageStatus = usage === null ? "" : usage >= 70 ? "Umbral alcanzado" : usage >= 60 ? "Cerca del 70 %" : "";
           return (
             <article
               className="credit-card"
@@ -897,7 +907,7 @@ export function CardsView({
               <div className="credit-heading">
                 <div className="credit-heading-name">
                   <span>{data.bank}</span>
-                  <h2>{c.name}</h2>
+                  <h2><button type="button" className="credit-detail-button" onClick={() => setDetailCardId(c.id)}>{c.name}<Icon name="arrow" size={14} /></button></h2>
                 </div>
                 <details
                   className="card-menu"
@@ -1031,43 +1041,20 @@ export function CardsView({
                   </div>
                 </details>
               </div>
-              <div className="credit-limit">
-                <span>Límite de crédito</span>
-                <strong>{money(data.limitCents)}</strong>
-              </div>
               <div className="credit-balances">
-                <div className="credit-balance-item credit-balance-debt">
-                  <span>Deuda actual</span>
-                  <strong>{money(Math.max(0, c.debtCents))}</strong>
-                </div>
-                <div className="credit-balance-item">
-                  <span>Disponible</span>
-                  <strong>{money(c.availableCents)}</strong>
-                </div>
+                <div className="credit-balance-item credit-balance-debt"><span>Deuda actual</span><strong>{money(Math.max(0, c.debtCents))}</strong></div>
+                <div className="credit-balance-item"><span>Disponible</span><strong>{money(c.availableCents)}</strong></div>
               </div>
-              <button
-                type="button"
-                className="credit-months"
-                aria-label={`Deuda a meses ${money(c.installmentDebtCents)} · ${planCount} planes en curso. Abrir detalle de ${c.name}`}
-                onClick={() =>
-                  selected === c.id ? setSelected(null) : openPlans(c.id)
-                }
-              >
-                <span className="credit-months-total">
-                  <span>Deuda a meses</span>
-                  <strong>{money(c.installmentDebtCents)}</strong>
-                </span>
-                <span className="credit-months-action">
-                  {planCount}{" "}
-                  {planCount === 1 ? "plan en curso" : "planes en curso"}{" "}
-                  <Icon name="arrow" size={16} />
-                </span>
-              </button>
-              <div className="credit-footer">
-                <span>
-                  Corte día {data.cutDay} · pago día {data.dueDay}
-                </span>
-                <span>Planes: {c.plans.length}</span>
+              {usage !== null ? <div className="credit-utilization">
+                <div><span>{new Intl.NumberFormat("es-MX", { maximumFractionDigits: 1, roundingMode: "trunc" }).format(usage)} % de uso</span>
+                  {usageStatus && <strong className={usage >= 70 ? "usage-high" : "usage-near"}>{usageStatus}</strong>}</div>
+                <progress aria-label={`Uso de crédito de ${c.name}`} max={100} value={Math.min(100, usage)} />
+              </div> : <small>Sin límite registrado</small>}
+              <div className="credit-compact-footer">
+                <button type="button" className="credit-detail-button" onClick={() => setDetailCardId(c.id)}>
+                  Neto del periodo <strong>{money(period.netCents)}</strong>
+                </button>
+                <button type="button" className="credit-detail-button credit-months" onClick={() => openPlans(c.id)}>Planes</button>
               </div>
               {c.alerts.length > 0 && (
                 <span className="card-warning">
@@ -1080,6 +1067,36 @@ export function CardsView({
           );
         })}
       </div>
+      {detailCard && (() => {
+        const data = activeCards.find(row => row.id === detailCard.id)!.value;
+        const period = periods.get(detailCard.id)!;
+        const movements = period.movements.toSorted((a, b) => b.value.date.localeCompare(a.value.date) || (b.value.recordedAt ?? "").localeCompare(a.value.recordedAt ?? ""));
+        const cut = detailCard.cuts.find(row => row.current);
+        return <Dialog title={detailCard.name} close={() => setDetailCardId(null)}>
+          <div className="focus-grid">
+            <div className="credit-detail-limit"><small>Límite de crédito</small><strong>{money(data.limitCents)}</strong></div>
+            <div><small>Deuda a meses</small><strong>{money(detailCard.installmentDebtCents)}</strong></div>
+            {cut && <div><small>{cut.projection ? "Proyección" : cut.estimated ? "Corte estimado" : "Corte confirmado"}</small>
+              <strong>{money(cut.pendingCents)}</strong><small>Vence {shortDate(cut.dueDate)}</small></div>}
+          </div>
+          <h3>Movimientos del periodo</h3>
+          <p className="caption">Del {shortDate(period.from)} al {shortDate(view.today)}. Incluye los movimientos registrados. El pago pendiente del corte se muestra por separado.</p>
+          <dl className="period-amounts">
+            <div><dt>Cargos e intereses registrados</dt><dd>{money(period.chargesCents)}</dd></div>
+            <div><dt>Cuotas de planes al corte</dt><dd>{money(period.installmentsCents)}</dd></div>
+            <div><dt>Pagos y bonificaciones</dt><dd>{money(period.paymentsCents)}</dd></div>
+            <div><dt>Neto del periodo</dt><dd><strong>{money(period.netCents)}</strong></dd></div>
+          </dl>
+          {movements.length ? <ul className="plain-list">{movements.slice(0, 5).map(row => <li key={row.id}>
+            <span>{row.value.description}<small>{shortDate(row.value.date)} · <MovementType kind={row.value.kind} /></small></span>
+            <strong>{money(row.value.amountCents)}</strong>
+          </li>)}</ul> : <p className="caption">Todavía no hay movimientos realizados en este periodo.</p>}
+          <div className="dialog-actions">
+            <a className="secondary" href={`#/movimientos?tarjeta=${detailCard.id}`} onClick={() => setDetailCardId(null)}>Ver historial de esta tarjeta</a>
+            <button className="secondary" onClick={() => { setDetailCardId(null); openPlans(detailCard.id); }}>Ver planes y cortes</button>
+          </div>
+        </Dialog>;
+      })()}
       {selectedCard && (
         <Dialog
           title={`Planes de ${selectedCard.name}`}
@@ -1138,7 +1155,7 @@ export function MovementsView({
   modal: Modal;
   act: Act;
 }) {
-  const [filter, setFilter] = useState(""),
+  const [filter, setFilter] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("tarjeta") ?? ""),
     [search, setSearch] = useState(""),
     [kindFilter, setKindFilter] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
@@ -2054,7 +2071,7 @@ export function BudgetView({
           </tbody>
         </table>
       </div>
-      <a href="#/aprender">Entender reserva y presupuesto →</a>
+
     </section>
     </>
   );

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { VaultSession } from '@paymentplan/application';
 import type { Change } from '@paymentplan/domain';
 import type { IndexedVaultStore } from '@paymentplan/storage';
@@ -6,7 +8,7 @@ import { CaptureText } from './capture-text.tsx';
 import { enqueueCapture, openCapture, prepareInbox } from './capture-inbox.ts';
 import type { CaptureDraft } from './capture-inbox.ts';
 import { QuickCapture } from './quick-capture-view.tsx';
-import { Dialog } from './ui.tsx';
+import { Dialog, Icon } from './ui.tsx';
 
 export function LockedCapture({ store, vaultId, today, close, saved }: { store: IndexedVaultStore; vaultId: string; today: string; close: () => void; saved: () => void }) {
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [listening, setListening] = useState(false), [error, setError] = useState('');
@@ -27,12 +29,13 @@ export function LockedCapture({ store, vaultId, today, close, saved }: { store: 
 }
 
 type Row = { id: string; draft?: CaptureDraft; error?: string };
-export function CaptureInbox({ session, today, blocked, save }: {
-  session: VaultSession; today: string; blocked: boolean; save: (changes: Change[], id: string) => Promise<void>;
+export function CaptureInbox({ session, today, blocked, save, statusSlot }: {
+  session: VaultSession; today: string; blocked: boolean; save: (changes: Change[], id: string) => Promise<void>; statusSlot: RefObject<HTMLSpanElement | null>;
 }) {
   const [rows, setRows] = useState<Row[]>([]), [selected, setSelected] = useState<Row | null>(null);
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
-  const [generation, setGeneration] = useState(0);
+  const [generation, setGeneration] = useState(0), [showStatus, setShowStatus] = useState(false);
+  const inboxHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let active = true;
     async function load() {
@@ -59,8 +62,15 @@ export function CaptureInbox({ session, today, blocked, save }: {
     finally { setBusy(false); }
   }
   return <>{error && <p className="alert error" role="alert">Bandeja de capturas: {error} <button type="button" className="text-button" onClick={() => setGeneration(n => n + 1)}>Reintentar</button></p>}
-    {!loading && ready && rows.length === 0 && <p className="caption" role="status">Captura sin desbloquear preparada en este dispositivo.</p>}
-    {!loading && rows.length > 0 && <section className="panel"><h2>Capturas pendientes ({rows.length})</h2><p className="caption">Estas frases no han modificado tus saldos. Revísalas y confirma cada registro; permanecen solo en este dispositivo.</p>
+    {!loading && ready && statusSlot.current && createPortal(
+      <button type="button" className="icon-button capture-status" aria-label="Captura sin desbloquear lista" title="Captura sin desbloquear lista"
+        onClick={() => inboxHeading.current ? inboxHeading.current.focus() : setShowStatus(true)}>
+        <Icon name="capture" /><span className="capture-status-dot" aria-hidden="true">✓</span>
+      </button>, statusSlot.current)}
+    {showStatus && <Dialog title="Captura sin desbloquear" close={() => setShowStatus(false)}>
+      <p>Esta función está lista en este dispositivo. Al bloquear la cartera, elige «Capturar sin desbloquear». Tus capturas se guardan aquí hasta que las revises.</p>
+    </Dialog>}
+    {!loading && rows.length > 0 && <section className="panel"><h2 ref={inboxHeading} tabIndex={-1}>Capturas pendientes ({rows.length})</h2><p className="caption">Estas frases no han modificado tus saldos. Revísalas y confirma cada registro; permanecen solo en este dispositivo.</p>
       {rows.map(row => <div className="settings-row" key={row.id}><span>{row.draft ? <><strong>{row.draft.text}</strong><small>Capturada el {row.draft.date}</small></> : <strong>{row.error}</strong>}</span><div className="row-actions">
         {row.draft && <button className="secondary" disabled={busy || blocked} onClick={() => setSelected(row)}>Revisar</button>}
         <button className="text-button" disabled={busy} onClick={() => void remove(row)}>Descartar</button></div></div>)}</section>}

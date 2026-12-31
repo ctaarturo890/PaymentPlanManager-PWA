@@ -66,6 +66,25 @@ export function activePlans(p: Portfolio, cardId: string): FinancialRecord<Insta
   return live(p.installments).filter(r => r.value.cardId === cardId && (r.value.purchaseId === null ||
     p.movements.some(m => m.id === r.value.purchaseId && !m.voided && !m.value.scheduled)));
 }
+export function cardPeriodActivity(p: Portfolio, card: FinancialRecord<Card>, today: string) {
+  // The day of the cut is the last day of the period and includes its installments.
+  const scheduledPreviousCut = cutOnOrBefore(card.value.cutDay, addDays(today, -1));
+  const recordedPreviousCut = live(p.statements).filter(row => row.value.cardId === card.id &&
+    !row.value.estimated && row.value.cutDate < today).map(row => row.value.cutDate).sort().at(-1);
+  const previousCut = recordedPreviousCut?.slice(0, 7) === scheduledPreviousCut.slice(0, 7)
+    ? recordedPreviousCut : scheduledPreviousCut;
+  const from = addDays(previousCut, 1);
+  const movements = movementsFor(p, card.id).filter(row => !row.value.scheduled && row.value.date >= from && row.value.date <= today);
+  const plans = activePlans(p, card.id).filter(row => row.value.startDate <= today);
+  const financed = new Map(plans.flatMap(row => row.value.purchaseId ? [[row.value.purchaseId, row.value.principalCents] as const] : []));
+  const chargesCents = total(movements.filter(row => row.value.kind !== 'payment'), row =>
+    row.value.kind === 'expense' ? Math.max(0, row.value.amountCents - (financed.get(row.id) ?? 0)) : row.value.amountCents);
+  const paymentsCents = total(movements.filter(row => row.value.kind === 'payment'), row => row.value.amountCents);
+  const installmentsCents = total(plans.flatMap(row => installmentQuotas(row.value))
+    .filter(quota => quota.cutDate >= from && quota.cutDate <= today), quota => quota.principalCents + quota.interestCents);
+  return { from, movements, chargesCents, paymentsCents, installmentsCents, netCents: sumCents([chargesCents, installmentsCents, -paymentsCents]) };
+}
+
 export function latestBalance(p: Portfolio, cardId: string): FinancialRecord<Balance> {
   const balances = live(p.balances).filter(r => r.value.cardId === cardId).sort((a, b) =>
     b.value.date.localeCompare(a.value.date) || orderOf(b.value).localeCompare(orderOf(a.value)) || b.id.localeCompare(a.id));

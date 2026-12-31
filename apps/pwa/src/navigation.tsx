@@ -44,16 +44,3 @@ export function PageLinks({ label, links }: { label: string; links: readonly Pag
     {links.map(link => <a key={link.href} href={link.href} aria-current={link.current ? 'page' : undefined}>{link.label}</a>)}
   </nav>;
 }
-
-export function WorkspaceLinks({ section }: { section: Section }) {
-  const contexts: readonly { label: string; pages: readonly Section[] }[] = [
-    { label: 'Deudas', pages: ['tarjetas', 'prestamos'] },
-    { label: 'Plan de quincenas', pages: ['presupuesto', 'plan', 'ingresos'] },
-    { label: 'Consultas', pages: ['analisis', 'periodos', 'simulador', 'aprender'] },
-  ];
-  const context = contexts.find(group => group.pages.includes(section));
-  if (!context) return null;
-  return <PageLinks label={context.label} links={context.pages.map(id => ({
-    href: '#/' + id, label: sections.find(page => page[0] === id)![1], current: id === section,
-  }))} />;
-}

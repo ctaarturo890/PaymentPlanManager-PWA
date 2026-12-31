@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
       await nav('Cuentas'); assert.match(await page.locator('.planning-amount').textContent(), /4,900/);
       await nav('Presupuesto');
       assert.equal(await page.getByRole('heading',{name:'Ingresos programados',exact:true}).count(),0);
-      await page.getByRole('navigation',{name:'Plan de quincenas'}).getByRole('link',{name:'Ingresos',exact:true}).click();
+      await nav('Ingresos');
       await page.getByRole('navigation',{name:'Administrar ingresos'}).getByRole('link',{name:'Ingresos programados'}).click();
       const panel = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Ingresos programados', exact: true }) });
       await panel.locator('select').selectOption('received');

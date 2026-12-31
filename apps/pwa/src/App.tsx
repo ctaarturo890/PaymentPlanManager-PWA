@@ -20,7 +20,7 @@ import { BankImport } from './bank-import.tsx';
 import { BrowserReminders } from './browser-reminders.tsx';
 import { EducationView, InsightsView, PayoffView } from './growth-views.tsx';
 import { AccountEntryForm, PlanningView } from './planning-views.tsx';
-import { PageLinks, PrimaryLinks, WorkspaceLinks, accountsHistory, quickSections, readRoute, sections } from './navigation.tsx';
+import { PageLinks, PrimaryLinks, accountsHistory, quickSections, readRoute, sections } from './navigation.tsx';
 import { PlanningOverview, RegisterDialog, SetupLinks } from './workspace-tools.tsx';
 import { ConflictReview } from './conflicts.tsx';
 import { TandasPanel } from './tandas-panel.tsx';
@@ -54,6 +54,7 @@ export function App() {
     try { localStorage.setItem('paymentplan-sidebar', collapsed ? 'collapsed' : 'expanded'); } catch { /* Navigation remains usable without persisting the preference. */ }
   }
   const contentScroll = useRef<HTMLElement>(null);
+  const captureStatusSlot = useRef<HTMLSpanElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   function toggleMore() {
     if (moreOpen) { setMoreOpen(false); return; }
@@ -128,7 +129,7 @@ export function App() {
     const current = new VaultSession(store, header, cipher);
     try { await current.refresh(); } catch (e) { current.lock(); throw e; }
     sessionRef.current?.lock(); sessionRef.current = current; lastActivity.current = Date.now(); setSession(current); setRevision(v => v + 1);
-    setCreation(null); setBackup(null); setRemoteHeaders([]); setSelectedVault(header.vaultId); setNewMode(false); setRecoverMode(false); setNotice('Cartera desbloqueada.'); await refreshVaults();
+    setCreation(null); setBackup(null); setRemoteHeaders([]); setSelectedVault(header.vaultId); setNewMode(false); setRecoverMode(false); setNotice(''); await refreshVaults();
   }
   async function save(changes: Change[], inboxId?: string) {
     if (!session || busyRef.current) throw Error('Espera a que termine la operación en curso.');
@@ -203,7 +204,7 @@ export function App() {
       <div className="sidebar-note"><Icon name="shield" /><p>Tu información cifrada.<br />Tu plan, en cada quincena.</p></div></aside>
     <div className="main-shell"><header className="topbar"><span>Finanzas personales <span className="separator">/</span> <strong>{sectionData[1]}</strong></span>
       {session && <div className="header-actions"><button className="primary" disabled={busy || blocked} onClick={() => { setMoreOpen(false); setRegisterOpen(true); }}><Icon name="plus" size={16} /><span>Registrar movimiento</span></button>
-        <button className="icon-button" aria-label="Sincronizar" title={authorized ? 'Sincronizar' : 'Autoriza Google en Preferencias'} disabled={busy || !authorized} onClick={() => void run(sync)}><Icon name="sync" /></button>
+        <button className="icon-button" aria-label="Sincronizar" title={authorized ? 'Sincronizar' : 'Autoriza Google en Preferencias'} disabled={busy || !authorized} onClick={() => void run(sync)}><Icon name="sync" /></button><span ref={captureStatusSlot} className="capture-status-slot" />
         <button className="icon-button" aria-label="Bloquear cartera" title="Bloquear cartera" disabled={busy} onClick={lock}><Icon name="lock" /></button></div>}</header>
       {updateAvailable && <p className="alert shell-update" role="status">Hay una versión nueva disponible. Se bloqueará la cartera para actualizar.<button className="text-button" disabled={busy || Boolean(modal) || quickOpen || registerOpen || accountEntryOpen || lockedCapture || bankOpen || Boolean(migration) || Boolean(backup)} onClick={() => { lock(); applyUpdate(); }}>Actualizar aplicación</button></p>}
       <main id="main" tabIndex={-1} ref={contentScroll}><div className="page-heading"><div><h1>{session ? sectionData[3] : 'Tu cartera'}</h1></div><span className="currency-tag">MXN</span></div>
@@ -259,8 +260,8 @@ export function App() {
             <hr /><h3>¿Ya tienes tu cartera en otro dispositivo?</h3><p className="caption">Autoriza Drive para buscar tu cartera cifrada. Si cambiaste la contraseña en otro dispositivo, autoriza aquí la misma cuenta de Google y desbloquea con la nueva contraseña para actualizar este acceso local. Google es opcional para trabajar con el acceso ya guardado en este dispositivo.</p>{googleButtons}</>}
           </section> : <>
           {blocked && <ConflictReview session={session} today={today} issues={problems} busy={busy} perform={work => void run(async () => { await work(); setRevision(v => v + 1); channel.current?.postMessage({ vaultId: session.header.vaultId }); })} />}
-          <CaptureInbox session={session} today={today} blocked={blocked} save={save} />
-          <WorkspaceLinks section={section} />
+          <CaptureInbox session={session} today={today} blocked={blocked} save={save} statusSlot={captureStatusSlot} />
+
           {view && section === 'inicio' && <><SetupLinks p={session.portfolio} /><Dashboard view={view} modal={setModal} p={session.portfolio} busy={busy}
             dismissReminder={(reminderKey, defer) => act(() => session.commands(today).dismissReminder({ reminderKey, postponedUntil: defer ? addDays(today, 1) : null }))} /></>}
           {view && section === 'tarjetas' && <CardsView view={view} session={session} modal={m => { if (!blocked) setModal(m); }} act={act} />}

@@ -32,6 +32,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     report: 'M5 3h11l3 3v15H5ZM9 8h5m-5 4h6m-6 4h6', arrow: 'M5 12h14m-5-5 5 5-5 5', shield: 'm12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6ZM8 12l3 3 5-6',
     'panel-collapse': 'M3 4h18v16H3ZM8 4v16m8-12-4 4 4 4', 'panel-expand': 'M3 4h18v16H3ZM8 4v16m4-12 4 4-4 4',
     plus: 'M12 5v14M5 12h14',
+    capture: 'M11 5H4v15h15v-7M9 15l1-4 8-8 3 3-8 8-4 1Zm7-10 3 3',
     wallet: 'M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2ZM3 7l12-3v3M16 14h2',
     repeat: 'M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3',
     target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 12h.01',
